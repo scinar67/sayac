@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sayaç">
+<title>Doğalgaz Sayaç Takibi</title>
+<meta name="description" content="Sade, iOS tarzı tek ekranlık doğalgaz sayaç takip uygulaması. Sayacın fotoğrafı çekilir, değer otomatik okunup kaydedilir; ertesi sabahın hedef değeri ve günlük kullanım ile günlük hedefi karşılaştıran çizgi grafik gösterilir.">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+/* VOICE: iOS Sağlık / Hava Durumu kadar sakin ve net
+   IDEA: iOS widget'ları — gruplu gri zemin üstünde beyaz kartlar
+   PICTURE: kullanım ve hedef çizgilerinin olduğu tek grafik, ekranın kalanını doldurur
+   COLOUR and TYPE: iOS sistem renkleri (mavi kullanım, yeşil hedef, kırmızı aşım); sistem fontu
+   LAYOUT: tek ekran, kaydırma yok: değer → iki kart → grafik → düğme; fotoğraf alt sayfada */
+:root{color-scheme:light dark;--ld0:#fff;--ld1:#f5f5f7;--ld2:#efeff4;--ld3:#000;--ld4:#8e8e93;--ld5:#e5e5ea;--ld6:#007aff;--ld7:#34c759;--ld8:#ff3b30;--ld9:#fafafa;--ld10:#e9e9ee;--ld11:#dcdce1;--ld12:rgba(0,0,0,.08);--ld13:#fff;--ld14:#ececf0;--ld15:#1c1c1e;--ld16:#fff;--ld17:#0a84ff;--bg:var(--ld0);--card:var(--ld1);--fill:var(--ld2);--ink:var(--ld3);--mut:var(--ld4);--sep:var(--ld5);--blue:var(--ld6);--green:var(--ld7);--red:var(--ld8)}
+@media (prefers-color-scheme:dark){:root{--ld0:#000;--ld1:#1c1c1e;--ld2:#2c2c2e;--ld3:#fff;--ld4:#8e8e93;--ld5:#38383a;--ld6:#0a84ff;--ld7:#30d158;--ld8:#ff453a;--ld9:#2a2a2d;--ld10:#1c1c1e;--ld11:#3a3a3c;--ld12:rgba(0,0,0,.5);--ld13:#3a3a3c;--ld14:#2c2c2e;--ld15:#f2f2f7;--ld16:#000;--ld17:#007aff}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;overflow:hidden}
+.num{font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.app{height:100vh;height:100dvh;max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:10px;padding:max(10px,env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom))}
+.meter{background:linear-gradient(180deg,var(--ld9),var(--ld10));border:1px solid var(--ld11);border-radius:20px;padding:10px 8px 8px;box-shadow:0 6px 18px var(--ld12),inset 0 1px 0 var(--ld13)}
+.top{display:flex;justify-content:space-between;align-items:center;padding:0 4px 8px;white-space:nowrap;font-size:13px;color:var(--mut);gap:8px}
+.top b{font-weight:600;color:var(--ink)}
+.drums{display:flex;gap:4px;justify-content:center;align-items:center;background:#0b0b0c;border-radius:12px;padding:8px;box-shadow:inset 0 2px 6px rgba(0,0,0,.6)}
+.d{font:700 clamp(30px,9vw,44px)/1 -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;width:clamp(26px,7.6vw,38px);text-align:center;padding:7px 0;border-radius:6px;background:linear-gradient(#2a2a2c,#111 50%,#1d1d1f);color:#f5f5f7;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 -1px 0 #000}
+.d.r{background:linear-gradient(#b0102a,#e0213f 50%,#a00d25)}
+.comma{font:700 30px/1 -apple-system,system-ui;color:#f5f5f7;align-self:flex-end;margin:0 -1px}
+.u{color:#8e8e93;font:600 15px -apple-system,system-ui;margin-left:4px;align-self:flex-end;padding-bottom:4px}
+.pill{font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;white-space:nowrap}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{background:var(--card);border-radius:18px;padding:10px 12px;border:1px solid var(--ld14)}
+.k{display:flex;gap:10px;align-items:center}
+.ic{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#fff}
+.ic svg{width:18px;height:18px}
+.card .l{font-size:13px;color:var(--mut);white-space:nowrap}
+.card .v{font-size:24px;font-weight:700;line-height:1.2;white-space:nowrap}
+.card .v small{font-size:15px;color:var(--mut);font-weight:600}
+</style>
+<main class="app">
+  <div class="meter">
+    <div class="top"><span id="when">Yükleniyor…</span><span style="display:flex;gap:8px;align-items:center"><span class="pill" id="pill"></span><button id="gear" aria-label="Ayarlar" class="gear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></span></div>
+    <div class="drums" id="cur" aria-label="Son sayaç değeri"></div>
+  </div>
+<style>
+.guide{flex:none;border-radius:18px;padding:10px 14px;color:#fff;background:linear-gradient(160deg,#ff6b5e,#e0362b);box-shadow:0 8px 20px rgba(224,54,43,.25)}
+.guide.ok{background:linear-gradient(160deg,#4cd97b,#22a94f);box-shadow:0 8px 20px rgba(34,169,79,.25)}
+.guide.wait{background:linear-gradient(160deg,#8e8e93,#636366);box-shadow:none}
+.guide h3{margin:0 0 4px;font-size:18px;line-height:1.2}
+.guide ul{margin:0;padding:0;list-style:none;font-size:14px;line-height:1.4}
+.guide li{display:flex;gap:7px}.guide li::before{content:"›";font-weight:700;opacity:.8}
+.guide b{font-weight:700;white-space:nowrap}
+</style>
+  <div class="g2">
+    <div class="card k"><div class="ic" style="background:linear-gradient(#5ee07a,#28b44a)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3 4 6 6.5 6 10a6 6 0 0 1-12 0c0-2 1-3.5 2-4.5.5 1.5 1.5 2.5 2.5 2.5 0-3 .5-5.5 1.5-8z"/></svg></div><div><div class="l">Günlük limit</div><div class="v num"><span id="cHak">–</span> <small>m³</small></div></div></div>
+    <div class="card k"><div class="ic" style="background:linear-gradient(#5ac8fa,#007aff)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/></svg></div><div><div class="l" id="cTemL">Son 24 saat</div><div class="v num"><span id="cTem">–</span> <small>m³</small></div></div></div>
+    <div class="card k"><div class="ic" style="background:linear-gradient(#a78bfa,#6d4ad8)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V10l7-6 7 6v10z"/><path d="M9 20v-5h6v5"/></svg></div><div><div class="l" id="cKalL">Kalan kota</div><div class="v num"><span id="cKal">–</span> <small>m³</small></div></div></div>
+    <div class="card k"><div class="ic" style="background:linear-gradient(#ffd60a,#ff9f0a)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></svg></div><div><div class="l" id="cSinL">Yarın sınır</div><div class="v num"><span id="cSin">–</span> <small>m³</small></div></div></div>
+  </div>
+
+<style>
+.chart{flex:1;min-height:0;display:flex;flex-direction:column}
+.ch-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.ch-h b{font-size:17px}
+.lg{display:flex;gap:12px;font-size:12px;color:var(--mut);white-space:nowrap}
+.lg span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:var(--c)}
+.trend{font-size:14px;font-weight:600;margin:4px 0 0;min-height:19px}
+.tempo{font-size:12px;color:var(--mut);margin-bottom:4px;min-height:16px}
+.fig{position:relative;flex:1;min-height:90px}.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+</style>
+  <section class="card chart">
+    <div class="ch-h"><b>Günlük limitim</b><div class="lg"><span style="--c:var(--blue)">Yaktığım</span><span style="--c:rgba(255,59,48,.35)">Tahmin</span><span style="--c:var(--green)">Limit</span></div></div>
+    <div class="trend" id="trend"></div>
+    <div class="fig"><svg id="svg" role="img" aria-label="Günlük kullanım ve hedef çizgi grafiği"></svg></div>
+  </section>
+
+<style>
+.cta{font:600 17px -apple-system,system-ui,sans-serif;height:54px;border:0;border-radius:16px;background:linear-gradient(180deg,#3d9bff,#007aff 55%,#0062d6);color:#fff;width:100%;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;flex:none;box-shadow:0 8px 20px rgba(0,122,255,.35),inset 0 1px 0 rgba(255,255,255,.35);transition:transform .15s}
+.cta:active{transform:scale(.97)}
+.cta svg{width:22px;height:22px}
+.cta.busy{pointer-events:none;opacity:.85}.cta.busy svg{animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.3}}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:488px;margin:0 auto;background:var(--ld15);color:var(--ld16);border-radius:14px;padding:12px 14px;font-size:15px;display:flex;gap:10px;align-items:center;justify-content:space-between;opacity:0;transform:translateY(10px);pointer-events:none;transition:.25s}
+.toast.show{opacity:1;transform:none;pointer-events:auto}.toast.err{background:var(--red);color:#fff}
+.toast button{flex:none;border:0;background:none;color:var(--ld17);font:600 15px -apple-system,system-ui;min-height:36px;cursor:pointer}
+#photo{display:none}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+</style>
+
+<style>
+.bill{flex:none;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.bill .v{font-size:28px;font-weight:700;line-height:1.15;white-space:nowrap}
+.bill .r{white-space:nowrap;text-align:right;font-size:13px;color:var(--mut);line-height:1.35}
+.bill .r b{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;margin-bottom:3px}
+.bill .s{font-size:13px;color:var(--mut);margin-top:2px}
+</style>
+  <section class="card bill" id="bill">
+    <div><div class="l" style="font-size:13px;color:var(--mut)">Bu tempoyla tahmini fatura</div><div class="v num" id="bAmt">–</div><div class="s" id="bAlt"></div></div>
+    <div class="r"><b id="bTier"></b><br><span id="bSm"></span></div>
+  </section>
+  <button class="cta" id="cta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span id="ctaT">Sayaç değerini gir</span></button>
+  <div class="toast" id="toast" role="status"><span id="tt"></span><button id="undo" hidden>Geri al</button></div>
+  
+</main>
+
+<style>
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .25s}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-width:520px;margin:0 auto;background:var(--card);border-radius:16px 16px 0 0;padding:10px 16px max(16px,env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;gap:10px}
+.open .scrim{opacity:1;pointer-events:auto}.open .sheet{transform:none}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--sep);margin:0 auto 4px}
+.tsl{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:15px;color:var(--mut)}.tsl input{font:16px -apple-system,system-ui;border:0;border-radius:10px;background:var(--fill);color:var(--ink);padding:8px 10px;min-height:40px}
+#val{font:700 30px -apple-system,system-ui,sans-serif;text-align:center;border:0;border-radius:12px;background:var(--fill);color:var(--ink);height:56px;width:100%}
+#msg{font-size:14px;color:var(--mut);text-align:center;min-height:19px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn2{font:600 17px -apple-system,system-ui,sans-serif;height:54px;border:0;border-radius:16px;background:var(--fill);color:var(--blue);cursor:pointer}
+.sheet{background:var(--bg);box-shadow:0 -10px 30px rgba(0,0,0,.15)}
+</style>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-label="Okumayı onayla">
+  <div class="grab"></div>
+  <div style="font-weight:700;font-size:17px;text-align:center">Sayaç okuması</div>
+  <input id="val" class="num" inputmode="decimal" aria-label="Sayaç değeri" placeholder="0,000">
+  <label class="tsl">Okuma zamanı<input id="ts" type="datetime-local"></label>
+  <div id="msg"></div>
+  <div class="row"><button class="btn2" id="cancel">Vazgeç</button><button class="cta" id="save">Kaydet</button></div>
+</div>
+
+
+<style>
+.gear{border:0;background:none;color:var(--mut);width:32px;height:32px;padding:4px;cursor:pointer}.gear svg{width:22px;height:22px}
+.sheet2{position:fixed;left:0;right:0;bottom:0;max-width:520px;margin:0 auto;background:var(--bg);border-radius:16px 16px 0 0;padding:10px 16px calc(16px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .3s;max-height:88vh;overflow:auto;box-shadow:0 -10px 30px rgba(0,0,0,.15);display:flex;flex-direction:column;gap:10px}
+.open2 .sheet2{transform:none}.open2 .scrim{opacity:1;pointer-events:auto}
+.sg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sg label{font-size:13px;color:var(--mut);display:flex;flex-direction:column;gap:4px}
+.sg input,.bk{font:16px -apple-system,system-ui;border:0;border-radius:10px;background:var(--fill);color:var(--ink);padding:8px 10px;min-height:40px;width:100%}
+.bk{min-height:70px;font-size:12px}
+.sh{font-weight:700;font-size:15px;margin-top:4px}
+.rl{font-size:14px;display:flex;flex-direction:column;gap:2px}.rl div{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--sep);padding:4px 0}
+.rl button{border:0;background:none;color:var(--red);font:600 14px -apple-system,system-ui;min-height:32px;cursor:pointer}
+</style>
+<div class="sheet2" id="sheet2" role="dialog" aria-label="Ayarlar">
+  <div class="grab"></div>
+  <div class="sh">Fatura dönemi</div>
+  <div class="sg">
+    <label>İlk endeks (son fatura)<input id="sBase" inputmode="decimal"></label>
+    <label>Düzeltme katsayısı (K)<input id="sK" inputmode="decimal"></label>
+    <label>Dönem başı<input id="sStart" type="datetime-local"></label>
+    <label>Dönem sonu (okuma)<input id="sEnd" type="datetime-local"></label>
+    <label>Dönem limiti (Sm³)<input id="sLim" inputmode="decimal"></label>
+    <label>Birim fiyat (TL/Sm³, KDV hariç)<input id="sP1" inputmode="decimal"></label>
+  </div>
+  <button class="cta" id="sSave">Kaydet</button>
+  <div class="sh">Okumalar</div>
+  <div class="rl" id="rlist"></div>
+  <div class="sh">Yedek</div>
+  <textarea class="bk" id="bk" placeholder="Yedek metni burada görünür / yedek yüklemek için buraya yapıştırın"></textarea>
+  <div class="row"><button class="btn2" id="bkOut">Yedek al</button><button class="btn2" id="bkIn">Yedeği yükle</button></div>
+  <div id="sMsg" style="font-size:14px;color:var(--mut);text-align:center;min-height:19px"></div>
+  <button class="btn2" id="sClose">Kapat</button>
+</div>
+<script>
+{
+const DEF={base:4958,start:'2026-12-01T12:00',end:'2027-01-01T12:00',k:1.0231,limit:244.0,p1:14.4815,dp:7.375,kdv:.2};
+// p1: Kademe-1 KDV hariç TL/Sm³ (Aralık faturası: 2133,57 TL / 147,33 Sm³). dp: BOTAŞ Kademe-2 ile Kademe-1 toptan farkı (18 − 10,625 TL/Sm³).
+const DAY=864e5,$=id=>document.getElementById(id);
+let cfg={...DEF},R=[],db=null,mode='local';
+const f=(n,d=2)=>Number(n).toLocaleString('tr-TR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const num=s=>parseFloat(String(s).trim().replace(/\s/g,'').replace(',','.'));
+const dt=t=>new Date(t).toLocaleString('tr-TR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const dd=t=>new Date(t).toLocaleDateString('tr-TR',{day:'numeric',month:'short'});
+
+function loadLocal(){try{const j=JSON.parse(localStorage.getItem('sayac-v1')||'null');if(j){cfg={...DEF,...j.cfg};R=j.R||[]}else{R=[{"id":"r1796852760000","v":5034.529,"ts":1796852760000},{"id":"r1796878800000","v":5037.2,"ts":1796878800000},{"id":"r1796918152606","v":5040.709,"ts":1796918152606},{"id":"r1796964527867","v":5045.366,"ts":1796964527867},{"id":"r1797004518151","v":5049.101,"ts":1797004518151},{"id":"r1797017739867","v":5050.202,"ts":1797017739867},{"id":"r1797025411647","v":5050.876,"ts":1797025411647}];saveLocal()}}catch(e){}}
+function saveLocal(){try{localStorage.setItem('sayac-v1',JSON.stringify({cfg,R}))}catch(e){}}
+
+function calc(){
+  const s=new Date(cfg.start).getTime(),e=new Date(cfg.end).getTime(),P=(e-s)/DAY,capRaw=cfg.limit/cfg.k;
+  const list=R.filter(r=>r.ts>s).sort((a,b)=>a.ts-b.ts);
+  const pts=[{v:cfg.base,ts:s},...list],last=pts[pts.length-1];
+  if(!list.length)last.base=true;
+  const M=t=>{if(t<=s)return cfg.base;if(t>=last.ts)return last.v;let k=1;while(pts[k].ts<t)k++;const a=pts[k-1],b=pts[k];return a.v+(b.v-a.v)*(t-a.ts)/(b.ts-a.ts)};
+  const used=last.v-cfg.base,el=(last.ts-s)/DAY,rate=el>0.3?used/el:null;
+  const allow=(v,ts)=>(capRaw-(v-cfg.base))/Math.max((e-ts)/DAY,0.05);
+  const perDay=allow(last.v,last.ts);
+  // günlük çapa: bugünün 00:00'ı (o saatten sonra okuma yoksa son okuma)
+  const now=Date.now(),A0=new Date(now);A0.setHours(0,0,0,0);
+  let A=A0.getTime(),anchorOk=A>=s&&A<=last.ts;if(!anchorOk)A=last.ts;
+  const mA=anchorOk?M(A):last.v,perA=allow(mA,A);
+  const target=mA+Math.max(perA,0)*Math.max(now-A,0)/DAY;
+  const nextMid=A0.getTime()+DAY,dayEnd=mA+Math.max(perA,0)*(nextMid-A)/DAY;
+  const today=anchorOk&&last.ts>A?{used:last.v-mA,allowed:Math.max(perA,0)*(last.ts-A)/DAY,since:A,at:last.ts}:null;
+  // son 24 saat temposu
+  const t24=last.ts-DAY,rate24=t24>=s&&list.length>1?(last.v-M(t24)):null;
+  // gece / gündüz temposu (gece 22:00–08:00), son 7 gün
+  const isN=t=>{const h=new Date(t).getHours();return h>=22||h<8};
+  let nN=0,nT=0,dN=0,dT=0;
+  for(let k=1;k<pts.length;k++){const a=pts[k-1],b=pts[k],dur=b.ts-a.ts;if(k===1||dur<2*36e5||b.ts<last.ts-7*DAY)continue;
+    let n=0,c=0;for(let t=a.ts;t<b.ts;t+=9e5){c++;if(isN(t))n++}const fr=n/c,r=(b.v-a.v);
+    if(fr>=.6){nN+=r;nT+=dur}else if(fr<=.4){dN+=r;dT+=dur}}
+  const night=nT?nN/(nT/DAY):null,dayR=dT?dN/(dT/DAY):null;
+  // tahmin temposu: gece (10 sa) + gündüz (14 sa) temposu; yoksa son 24 saat, o da yoksa genel ortalama
+  const lastRate=rate24!=null?rate24:rate;
+  const remD=Math.max((e-last.ts)/DAY,0),projPace=lastRate!=null?(used+lastRate*remD)*cfg.k:null;
+  // takvim günleri (gece yarısı), okumalar arası doğrusal ara değer
+  const d0=new Date(s);d0.setHours(0,0,0,0);const N=Math.max(1,Math.round((e-d0.getTime())/DAY)),days=[];
+  for(let i=0;i<N;i++){const ds=d0.getTime()+i*DAY,de=ds+DAY,a=Math.max(ds,s);
+    if(de<=last.ts){days.push({u:(M(de)-M(a))*DAY/(de-a),t:allow(M(a),a)})}
+    else if(ds<last.ts){days.push({u:M(last.ts)-M(a),t:Math.max(perA,0),part:(last.ts-a)/DAY})}
+    else days.push({u:null,t:Math.max(perDay,0)})}
+  let est=null;if(lastRate!=null&&!last.base){est=last.v;for(let t=last.ts;t<now;t+=9e5){const r=isN(t)?(night!=null?night:lastRate):(dayR!=null?dayR:lastRate);est+=r*Math.min(9e5,now-t)/DAY}}
+  return{dayEnd,nextMid,rate24,est,now,s,e,last,used,capRaw,perDay,perA,rate,projPace,lastRate,proj:projPace,target,today,night,dayR,days,list};
+}
+
+let C=null;
+function render(){
+  C=calc();const c=C;
+  const [ip,dp]=c.last.v.toFixed(3).split('.');
+  $('cur').innerHTML=ip.padStart(5,'0').split('').map(x=>'<span class="d">'+x+'</span>').join('')+'<span class="comma">,</span>'+dp.split('').map(x=>'<span class="d r">'+x+'</span>').join('')+'<span class="u">m³</span>';
+  $('when').textContent=c.last.base?'Son fatura endeksi':dt(c.last.ts);
+  guide(c);
+  const p=$('pill');
+  const over=c.used>c.capRaw||(c.proj!=null&&c.proj>cfg.limit);
+  if(c.proj==null&&!over){p.textContent='';p.style.display='none'}
+  else{p.style.display='';const dd=(c.lastRate||0)-Math.max(c.perA,0);p.textContent=c.used>c.capRaw?'Kota aşıldı':dd>0.05?'Günde '+f(dd,1)+' m³ az yak':'Kotadasın 👍';
+    const bad=c.used>c.capRaw||dd>0.05;p.style.color=bad?'var(--red)':'var(--green)';p.style.background=bad?'rgba(255,59,48,.14)':'rgba(52,199,89,.16)'}
+  const t=$('trend'),hm=x=>new Date(x).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
+  if(c.today){const o=c.today.used-c.today.allowed;
+    t.textContent='Bugün '+hm(c.today.since)+'–'+hm(c.today.at)+': '+f(c.today.used,1)+' m³ · limit '+f(c.today.allowed,1)+(o>=0.05?' (+'+f(o,1)+')':' ✓');
+    t.style.color=o>=0.05?'var(--red)':'var(--green)'}
+  else{t.textContent='Bugün henüz okuma yok · sayacı istediğin saatte okut';t.style.color='var(--mut)'}
+  billR(c);
+  draw();
+}
+function guide(c){
+  const n1=v=>f(v,1),need=Math.max(c.perA,0),T=c.lastRate,set=(id,v,col)=>{const e=$(id);e.textContent=v;e.style.color=col||''};
+  set('cHak',n1(need));
+  $('cTemL').textContent=c.rate24!=null?'Son 24 saat':'Ortalama / gün';
+  set('cTem',T!=null?n1(T):'–',T!=null&&T>need+0.05?'var(--red)':T!=null?'var(--green)':'');
+  const remDays=Math.max(Math.round((c.e-c.last.ts)/DAY),0);
+  $('cKalL').textContent='Kalan · '+remDays+' gün';
+  set('cKal',f(Math.max(c.capRaw-c.used,0),0));
+  $('cSinL').textContent='Bugün sınır';
+  set('cSin',c.dayEnd.toLocaleString('tr-TR',{minimumFractionDigits:1,maximumFractionDigits:1,useGrouping:false}));
+}
+
+
+function billR(c){
+  const tl=n=>Math.round(n).toLocaleString('tr-TR')+' TL',k1=cfg.p1*(1+cfg.kdv),k2=(cfg.p1+cfg.dp)*(1+cfg.kdv);
+  if(c.projPace==null){$('bAmt').textContent='–';$('bAlt').textContent='İlk okumadan sonra hesaplanır';$('bTier').textContent='';$('bSm').textContent='';return}
+  const sm=c.projPace,over=sm>cfg.limit,amt=sm*(over?k2:k1);
+  $('bAmt').textContent=tl(amt);$('bAmt').style.color=over?'var(--red)':'var(--green)';
+  const tb=$('bTier');tb.textContent=over?'Kademe 2':'Kademe 1';tb.style.color=over?'var(--red)':'var(--green)';
+  tb.style.background=over?'rgba(255,59,48,.14)':'rgba(52,199,89,.16)';
+  $('bSm').textContent=f(sm,0)+'/'+f(cfg.limit,0)+' Sm³';
+  if(over){const safe=cfg.limit*k1;$('bAlt').textContent='Limitte kalırsan ~'+tl(safe)}
+  else $('bAlt').textContent='Limite '+f(cfg.limit-sm,0)+' Sm³ payın var';
+}
+
+const svg=$('svg');
+function draw(){
+  if(!C)return;const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const d0=new Date(C.s);d0.setHours(0,0,0,0);const days=C.days,N=days.length,now=Date.now(),np=Math.max(C.perA,0);
+  let lo=0,hi=Math.max(C.lastRate||0,...days.flatMap(x=>[x.u||0,x.t||0]))*1.18;hi=Math.ceil(hi||10);
+  const L=30,Rp=6,T=18,B=36,cw=(W-L-Rp)/N,y=v=>T+(1-v/hi)*(H-T-B),x=i=>L+i*cw;
+  let g='';
+  const ys=hi>14?3:2;for(let v=0;v<=hi;v+=ys)g+='<line x1="'+L+'" x2="'+(W-Rp)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="var(--sep)"/><text x="'+(L-5)+'" y="'+(y(v)+4)+'" text-anchor="end" font-size="10" fill="var(--mut)">'+v+'</text>';
+  g+='<text x="'+(L-5)+'" y="'+(T-6)+'" text-anchor="end" font-size="10" font-weight="600" fill="var(--mut)">m³</text>';
+  const ti=Math.floor((now-d0.getTime())/DAY);
+  if(ti>=0&&ti<N)g+='<rect x="'+x(ti)+'" y="'+T+'" width="'+cw+'" height="'+(H-T-B)+'" fill="var(--blue)" opacity=".07" rx="3"/>';
+  days.forEach((p,i)=>{const bw=Math.max(cw-2,1),bx=x(i)+(cw-bw)/2;
+    if(p.u!=null){const over=p.part!=null?p.u>p.t*p.part:p.u>p.t;
+      if(p.part!=null)g+='<rect x="'+bx+'" y="'+y(p.t)+'" width="'+bw+'" height="'+(y(0)-y(p.t))+'" rx="'+Math.min(3,bw/2)+'" fill="var(--green)" opacity=".13"/>';
+      g+='<rect x="'+bx+'" y="'+y(p.u)+'" width="'+bw+'" height="'+(y(0)-y(p.u))+'" rx="'+Math.min(3,bw/2)+'" fill="'+(over?'var(--red)':'var(--blue)')+'" opacity="'+(p.part!=null?.55:.9)+'"/>'
+      if(p.part!=null&&C.lastRate!=null){const tot=p.u+C.lastRate*(1-p.part);g+='<rect x="'+bx+'" y="'+y(tot)+'" width="'+bw+'" height="'+(y(p.u)-y(tot))+'" rx="'+Math.min(3,bw/2)+'" fill="'+(tot>p.t+0.05?'var(--red)':'var(--blue)')+'" opacity=".25"/>'}
+      if(p.part!=null){const yp=y(p.t*p.part);g+='<line x1="'+(bx-3)+'" x2="'+(bx+bw+3)+'" y1="'+yp+'" y2="'+yp+'" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/>'}}
+    else if(p.t!=null){const T=C.lastRate;if(T==null){g+='<rect x="'+bx+'" y="'+y(p.t)+'" width="'+bw+'" height="'+(y(0)-y(p.t))+'" rx="'+Math.min(3,bw/2)+'" fill="var(--green)" opacity=".13"/>';return}
+      g+='<rect x="'+bx+'" y="'+y(T)+'" width="'+bw+'" height="'+(y(0)-y(T))+'" rx="'+Math.min(3,bw/2)+'" fill="'+(T>p.t+0.05?'var(--red)':'var(--blue)')+'" opacity=".25"/>'}});
+  let path='',pen=false;
+  days.forEach((p,i)=>{if(p.t==null){pen=false;return}const yy=y(p.t);path+=(pen?' L':' M')+x(i)+' '+yy+' L'+(x(i)+cw)+' '+yy;pen=true});
+  g+='<path d="'+path+'" fill="none" stroke="var(--green)" stroke-width="2.5" stroke-linejoin="round"/>';
+  if(ti>=0&&ti<N){g+='<text x="'+(x(ti)+cw/2)+'" y="'+(T-4)+'" text-anchor="middle" font-size="11" font-weight="600" fill="var(--blue)">Bugün</text>'}
+  const lx=x(N-1)+cw;g+='<text x="'+(lx)+'" y="'+(y(np)-6)+'" text-anchor="end" font-size="12" font-weight="700" fill="var(--green)" stroke="var(--card)" stroke-width="4" paint-order="stroke">'+f(np,1)+'</text>';
+  const fs=Math.max(8,Math.min(10,cw*.95)),MN=['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'];
+  for(let i=0;i<N;i++){const dt=new Date(d0.getTime()+i*DAY),today=i===ti;
+    const lx=x(i)+cw/2+3,ly=H-B+5;g+='<text x="'+lx+'" y="'+ly+'" transform="rotate(-90 '+lx+' '+ly+')" text-anchor="end" font-size="'+fs+'" fill='+'"'+(today?'var(--blue)':'var(--mut)')+'"'+(today?' font-weight="700"':'')+'>'+dt.getDate()+'</text>';
+    if(i===0||dt.getDate()===1)g+='<text x="'+x(i)+'" y="'+(H-4)+'" text-anchor="start" font-size="10" font-weight="600" fill="var(--mut)">'+MN[dt.getMonth()]+'</text>'}
+  svg.innerHTML=g;
+}
+const ro=new ResizeObserver(draw);ro.observe(svg);
+
+async function addReading(v,ts){const id='r'+ts,rec={v,ts};R.push({id,...rec});saveLocal();render();return id}
+
+const open=o=>document.body.classList.toggle('open',o);
+$('cancel').addEventListener('click',()=>open(false));
+$('scrim').addEventListener('click',()=>{open(false);open2(false)});
+
+let undoId=null,toastT=null;
+function toast(text,undo,isErr){
+  const t=$('toast');t.className='toast show'+(isErr?' err':'');$('tt').textContent=text;$('undo').hidden=!undo;
+  clearTimeout(toastT);toastT=setTimeout(()=>t.className='toast',undo?7000:4500);
+}
+async function delReading(id){R=R.filter(r=>r.id!==id);saveLocal();render()}
+$('undo').addEventListener('click',async()=>{if(!undoId)return;try{await delReading(undoId);undoId=null;toast('Geri alındı',false)}catch(e){}});
+const pad=n=>String(n).padStart(2,'0'),loc=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())};
+$('cta').addEventListener('click',()=>{$('val').value='';$('ts').value=loc(Date.now());$('msg').textContent='Sayaçtaki rakamların tamamını yazın (örn. 5051,234)';open(true);setTimeout(()=>$('val').focus(),300)});
+$('save').addEventListener('click',async()=>{
+  const v=num($('val').value),m=$('msg'),ts=new Date($('ts').value).getTime();
+  if(!isFinite(v)||v<=0){m.textContent='Geçerli bir değer yazın.';return}
+  if(!isFinite(ts)||ts>Date.now()+6e4){m.textContent='Okuma zamanı geçerli değil.';return}
+  const all=[{v:cfg.base,ts:new Date(cfg.start).getTime()},...R].sort((a,b)=>a.ts-b.ts),prev=all.filter(r=>r.ts<ts).pop(),next=all.find(r=>r.ts>ts);
+  if(prev&&v<prev.v){m.textContent='Önceki okumadan ('+f(prev.v,3)+') küçük olamaz.';return}
+  if(next&&v>next.v){m.textContent='Sonraki okumadan ('+f(next.v,3)+') büyük olamaz.';return}
+  if(prev&&v-prev.v>60){m.textContent='Önceki okumadan çok fazla, kontrol edin.';return}
+  undoId=await addReading(v,ts);open(false);toast('Kaydedildi: '+f(v,3)+' m³',true);
+});
+const open2=o=>document.body.classList.toggle('open2',o);
+function fillS(){$('sBase').value=String(cfg.base).replace('.',',');$('sK').value=String(cfg.k).replace('.',',');$('sStart').value=cfg.start;$('sEnd').value=cfg.end;$('sLim').value=String(cfg.limit).replace('.',',');$('sP1').value=String(cfg.p1).replace('.',',');
+  $('rlist').innerHTML='';R.slice().sort((a,b)=>b.ts-a.ts).forEach(r=>{const d=document.createElement('div'),s=document.createElement('span'),b=document.createElement('button');
+    s.textContent=dt(r.ts)+' · '+f(r.v,3);b.textContent='Sil';b.addEventListener('click',()=>{if(b.dataset.ok){delReading(r.id);fillS()}else{b.dataset.ok='1';b.textContent='Emin misin?'}});d.append(s,b);$('rlist').appendChild(d)});
+  if(!R.length)$('rlist').textContent='Henüz okuma yok'}
+$('gear').addEventListener('click',()=>{fillS();$('sMsg').textContent='';$('bk').value='';open2(true)});
+$('sClose').addEventListener('click',()=>open2(false));
+$('sSave').addEventListener('click',()=>{const n={...cfg,base:num($('sBase').value),k:num($('sK').value),start:$('sStart').value,end:$('sEnd').value,limit:num($('sLim').value),p1:num($('sP1').value)};
+  if(![n.base,n.k,n.limit,n.p1].every(isFinite)||!n.start||!n.end||new Date(n.end)<=new Date(n.start)){$('sMsg').textContent='Değerleri kontrol edin.';return}
+  cfg=n;saveLocal();render();$('sMsg').textContent='Kaydedildi ✓'});
+$('bkOut').addEventListener('click',async()=>{const t=JSON.stringify({cfg,R});$('bk').value=t;try{await navigator.clipboard.writeText(t);$('sMsg').textContent='Yedek kopyalandı. Notlar\'a ya da kendinize mesaj olarak yapıştırın.'}catch(e){$('bk').select();$('sMsg').textContent='Yedek metnini seçip kopyalayın.'}});
+$('bkIn').addEventListener('click',()=>{try{const j=JSON.parse($('bk').value);if(!j||!Array.isArray(j.R))throw 0;cfg={...DEF,...j.cfg};R=j.R.filter(r=>isFinite(r.v)&&isFinite(r.ts)).map(r=>({id:'r'+r.ts,v:+r.v,ts:+r.ts}));saveLocal();render();fillS();$('sMsg').textContent='Yedek yüklendi ✓'}catch(e){$('sMsg').textContent='Yedek metni okunamadı.'}});
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+loadLocal();render();setInterval(()=>{if(!document.hidden)render()},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+
+}
+</script>
+</body>
+</html>
